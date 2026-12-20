@@ -1,0 +1,41 @@
+name: Daily Instagram post
+
+on:
+  schedule:
+    - cron: "30 4 * * *"   # 04:30 UTC = 10:00 AM IST
+  workflow_dispatch:         # manual run from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Pick content and render card
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional, only used when content_bank.json runs out
+        run: python main.py
+
+      - name: Commit image so Instagram can fetch it
+        run: |
+          git config user.name "letter-gift-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add images history.json
+          git commit -m "Post for $(date -u +%F)" || echo "nothing to commit"
+          git push
+
+      - name: Publish to Instagram
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python publish_pending.py
